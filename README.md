@@ -38,7 +38,7 @@ The task remains hard, and these results are a baseline. The benchmark has 30 sh
 
 Presented at the 8th IEEE International Conference on Advancements in Computing (ICAC 2026), where it received the Overall Industry Best Paper Award.
 
-- Paper: [arXiv](https://arxiv.org/abs/2609.35806) or [conference PDF](paper/main.pdf)
+- Paper: [arXiv](https://arxiv.org/abs/2609.35806), [Hugging Face](https://huggingface.co/papers/2609.35806) or [conference PDF](paper/main.pdf)
 - Slides: [PDF](talk/deck/ICAC2026_564.pdf), [PowerPoint](talk/deck/ICAC2026_564.pptx) or [Google Slides](https://docs.google.com/presentation/d/1fzuI0UVKw96mOoGm0wMpKHZ4F9lHo6ci/edit?usp=sharing)
 
 ## Explore further
