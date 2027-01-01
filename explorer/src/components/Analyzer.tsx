@@ -30,7 +30,7 @@ import {
 import type { MatchResult } from "@/lib/types";
 
 const ARXIV = "https://arxiv.org/abs/2609.35806";
-const GITHUB = "https://github.com/prdai/sfia-structured-skill-extraction";
+const GITHUB = "https://github.com/prdai/sfia-skill-level-matching";
 const MAX_CHARS = 6000;
 
 export function Analyzer({ siteKey }: { siteKey?: string }) {
