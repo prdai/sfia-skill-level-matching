@@ -12,6 +12,8 @@ type MatchBody = {
 
 const MAX_INPUT = 6000;
 const MIN_INPUT = 20;
+const AGENT_FAILED =
+  "The matcher failed. Try again in a moment. If it keeps failing, the shared demo budget may be used up.";
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -75,10 +77,10 @@ export default {
         onError: (error) => console.error("agent error", error),
       });
 
-      return result.toUIMessageStreamResponse();
+      return result.toUIMessageStreamResponse({ onError: () => AGENT_FAILED });
     } catch (error) {
       console.error("match failed", error);
-      return errorResponse(500, "agent_failed", "The matcher failed. Try again in a moment.");
+      return errorResponse(500, "agent_failed", AGENT_FAILED);
     }
   },
 } satisfies ExportedHandler<Env>;

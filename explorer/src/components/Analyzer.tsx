@@ -1,5 +1,4 @@
 import { useChat } from "@ai-sdk/react";
-import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
 import {
   DefaultChatTransport,
   getToolName,
@@ -11,6 +10,11 @@ import * as React from "react";
 
 import { MatchCard } from "@/components/MatchCard";
 import { Suggestions } from "@/components/Suggestions";
+import {
+  TurnstileGate,
+  type TurnstileGateHandle,
+  VerificationCancelled,
+} from "@/components/TurnstileGate";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -49,50 +53,56 @@ export function Analyzer({ siteKey }: { siteKey?: string }) {
 
   const [input, setInput] = React.useState("");
   const [submittedText, setSubmittedText] = React.useState("");
-  const [turnstileError, setTurnstileError] = React.useState<string | null>(null);
-  const pending = React.useRef<string | null>(null);
-  const turnstile = React.useRef<TurnstileInstance>(undefined);
+  const [verifying, setVerifying] = React.useState(false);
+  const [verifyError, setVerifyError] = React.useState<string | null>(null);
+  const gate = React.useRef<TurnstileGateHandle>(null);
 
-  const busy = status === "submitted" || status === "streaming";
+  const busy = verifying || status === "submitted" || status === "streaming";
   const result = React.useMemo(() => findResult(messages), [messages]);
-  const started = messages.length > 0 || busy;
+  const started = submittedText !== "";
+  const failure = verifyError ?? (error ? errorMessage(error) : null);
 
-  function send(text: string, turnstileToken?: string) {
-    setMessages([]);
-    setSubmittedText(text);
-    void sendMessage({ text }, { body: { text, turnstileToken } });
-  }
-
-  function submit(text: string) {
+  async function submit(text: string) {
     const trimmed = text.trim();
     if (!trimmed || busy) return;
-    setInput("");
-    setTurnstileError(null);
+    setInput(trimmed);
+    setSubmittedText(trimmed);
+    setMessages([]);
+    setVerifyError(null);
 
+    let turnstileToken: string | undefined;
     if (siteKey) {
-      pending.current = trimmed;
-      turnstile.current?.execute();
-      return;
+      setVerifying(true);
+      try {
+        turnstileToken = await gate.current?.verify();
+      } catch (cause) {
+        if (cause instanceof VerificationCancelled) return;
+        setVerifyError(errorMessage(cause));
+        return;
+      } finally {
+        setVerifying(false);
+      }
     }
 
-    send(trimmed);
+    setInput("");
+    void sendMessage({ text: trimmed }, { body: { text: trimmed, turnstileToken } });
   }
 
-  function onTurnstileSuccess(nextToken: string) {
-    const text = pending.current;
-    pending.current = null;
-    if (text) send(text, nextToken);
-    window.setTimeout(() => turnstile.current?.reset(), 1000);
+  function halt() {
+    if (!verifying) {
+      void stop();
+      return;
+    }
+    gate.current?.cancel();
+    setSubmittedText("");
   }
 
   function reset() {
-    stop();
+    void stop();
     setMessages([]);
     setSubmittedText("");
     setInput("");
-    setTurnstileError(null);
-    pending.current = null;
-    turnstile.current?.reset();
+    setVerifyError(null);
   }
 
   return (
@@ -105,25 +115,24 @@ export function Analyzer({ siteKey }: { siteKey?: string }) {
             </div>
           </div>
 
-          {error && (
+          {failure && !busy && (
             <Alert variant="destructive">
               <AlertTitle>Request failed</AlertTitle>
-              <AlertDescription>{error.message || "Something went wrong. Try again."}</AlertDescription>
+              <AlertDescription>
+                <p>{failure}</p>
+                <Button variant="outline" size="sm" onClick={() => void submit(submittedText)}>
+                  <RotateCcw />
+                  Try again
+                </Button>
+              </AlertDescription>
             </Alert>
           )}
 
-          {turnstileError && (
-            <Alert variant="destructive">
-              <AlertTitle>Verification failed</AlertTitle>
-              <AlertDescription>{turnstileError}</AlertDescription>
-            </Alert>
-          )}
-
-          {busy && !result && <Working messages={messages} />}
+          {busy && !result && <Working messages={messages} verifying={verifying} />}
 
           {result && <Results result={result} onReset={reset} />}
 
-          {!busy && !result && !error && (
+          {!busy && !result && !failure && (
             <Alert>
               <AlertTitle>No matches returned</AlertTitle>
               <AlertDescription>
@@ -150,7 +159,7 @@ export function Analyzer({ siteKey }: { siteKey?: string }) {
               </EmptyDescription>
             </EmptyHeader>
             <EmptyContent className="max-w-none">
-              <Suggestions onSelect={submit} />
+              <Suggestions onSelect={(text) => void submit(text)} />
               <p className="text-xs text-muted-foreground">
                 147 skills · 7 levels · 669 descriptions
               </p>
@@ -163,7 +172,7 @@ export function Analyzer({ siteKey }: { siteKey?: string }) {
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            submit(input);
+            void submit(input);
           }}
         >
           <InputGroup className="min-h-24 rounded-2xl border bg-background shadow-xs">
@@ -180,7 +189,7 @@ export function Analyzer({ siteKey }: { siteKey?: string }) {
                   !event.nativeEvent.isComposing
                 ) {
                   event.preventDefault();
-                  submit(input);
+                  void submit(input);
                 }
               }}
             />
@@ -192,17 +201,19 @@ export function Analyzer({ siteKey }: { siteKey?: string }) {
               </InputGroupText>
               {busy ? (
                 <InputGroupButton
+                  key="stop"
                   type="button"
                   size="icon-sm"
                   variant="outline"
                   aria-label="Stop"
                   className="ml-auto"
-                  onClick={() => stop()}
+                  onClick={halt}
                 >
                   <SquareIcon />
                 </InputGroupButton>
               ) : (
                 <InputGroupButton
+                  key="submit"
                   type="submit"
                   size="icon-sm"
                   variant="default"
@@ -216,6 +227,7 @@ export function Analyzer({ siteKey }: { siteKey?: string }) {
             </InputGroupAddon>
           </InputGroup>
         </form>
+        {siteKey && <TurnstileGate ref={gate} siteKey={siteKey} />}
         <p className="mt-2 text-center text-[11px] text-muted-foreground">
           Free demo with a shared spending limit.{" "}
           <a className="underline underline-offset-4 hover:text-foreground" href="/method/">
@@ -223,28 +235,11 @@ export function Analyzer({ siteKey }: { siteKey?: string }) {
           </a>
         </p>
       </div>
-
-      {siteKey && (
-        <Turnstile
-          ref={turnstile}
-          siteKey={siteKey}
-          options={{
-            size: "invisible",
-            execution: "execute",
-            appearance: "execute",
-            theme: "auto",
-          }}
-          onSuccess={onTurnstileSuccess}
-          onError={() =>
-            setTurnstileError("Cloudflare could not verify this browser. Reload and try again.")
-          }
-        />
-      )}
     </div>
   );
 }
 
-function Working({ messages }: { messages: UIMessage[] }) {
+function Working({ messages, verifying }: { messages: UIMessage[]; verifying: boolean }) {
   const searches = messages
     .flatMap((message) => message.parts)
     .filter(isToolUIPart)
@@ -257,7 +252,10 @@ function Working({ messages }: { messages: UIMessage[] }) {
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1 rounded-2xl border bg-card p-2">
         {searches.length === 0 ? (
-          <StatusRow label="Planning retrieval…" running />
+          <StatusRow
+            label={verifying ? "Checking your browser…" : "Planning retrieval…"}
+            running
+          />
         ) : (
           searches.map((part) => {
             const name = getToolName(part);
@@ -359,6 +357,17 @@ function Results({ result, onReset }: { result: MatchResult; onReset: () => void
       </div>
     </div>
   );
+}
+
+function errorMessage(cause: unknown): string {
+  const message = cause instanceof Error ? cause.message : "";
+  try {
+    const body = JSON.parse(message) as { error?: unknown };
+    if (typeof body.error === "string") return body.error;
+  } catch {
+    // Stream errors arrive as plain text, not the JSON error body.
+  }
+  return message || "Something went wrong. Try again.";
 }
 
 function findResult(messages: UIMessage[]): MatchResult | undefined {
