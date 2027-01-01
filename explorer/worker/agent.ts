@@ -14,7 +14,7 @@ import type { Env } from "./env";
 import { searchSkills } from "./retrieval";
 import { normalizeMatches } from "./skills";
 
-const SYSTEM = `You map free text to SFIA 9 skills and responsibility levels.
+export const SYSTEM = `You map free text to SFIA 9 skills and responsibility levels.
 
 The input may be a job advert, role profile, course outline, or resume excerpt.
 

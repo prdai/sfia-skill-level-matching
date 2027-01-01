@@ -27,6 +27,7 @@ export type MatchResult = {
   meta: {
     model: string;
     elapsedMs: number;
+    cached?: boolean;
   };
 };
 

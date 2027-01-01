@@ -1,7 +1,9 @@
-import type { UIMessage } from "ai";
+import { createUIMessageStream, createUIMessageStreamResponse, type UIMessage } from "ai";
 
+import type { Match, MatchResult } from "../src/lib/types";
 import { runAgent } from "./agent";
 import type { Env } from "./env";
+import { type CacheLookup, lookupMatches } from "./result-cache";
 import { verifyTurnstile } from "./turnstile";
 
 type MatchBody = {
@@ -16,7 +18,7 @@ const AGENT_FAILED =
   "The matcher failed. Try again in a moment. If it keeps failing, the shared demo budget may be used up.";
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health") {
@@ -62,6 +64,9 @@ export default {
     }
 
     const startedAt = Date.now();
+    const cache = body.text ? await readCache(env, text) : undefined;
+    if (cache?.matches?.length) return cachedResponse(env, cache.matches, startedAt);
+
     const agentMessages: UIMessage[] = body.text
       ? [
           {
@@ -75,6 +80,12 @@ export default {
     try {
       const result = await runAgent(env, agentMessages, startedAt, {
         onError: (error) => console.error("agent error", error),
+        onFinal: ({ matches }) => {
+          if (!cache) return;
+          ctx.waitUntil(
+            cache.save(matches).catch((error) => console.error("cache write failed", error)),
+          );
+        },
       });
 
       return result.toUIMessageStreamResponse({ onError: () => AGENT_FAILED });
@@ -84,6 +95,37 @@ export default {
     }
   },
 } satisfies ExportedHandler<Env>;
+
+async function readCache(env: Env, text: string): Promise<CacheLookup | undefined> {
+  try {
+    return await lookupMatches(env, text);
+  } catch (error) {
+    console.error("cache read failed", error);
+    return undefined;
+  }
+}
+
+function cachedResponse(env: Env, matches: Match[], startedAt: number): Response {
+  const output: MatchResult = {
+    matches,
+    meta: { model: env.MODEL, elapsedMs: Date.now() - startedAt, cached: true },
+  };
+  const toolCallId = crypto.randomUUID();
+
+  return createUIMessageStreamResponse({
+    stream: createUIMessageStream({
+      execute: ({ writer }) => {
+        writer.write({
+          type: "tool-input-available",
+          toolCallId,
+          toolName: "submit_matches",
+          input: { matches },
+        });
+        writer.write({ type: "tool-output-available", toolCallId, output });
+      },
+    }),
+  });
+}
 
 function extractText(messages: UIMessage[] | undefined): string {
   if (!messages?.length) return "";

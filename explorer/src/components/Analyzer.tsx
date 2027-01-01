@@ -229,7 +229,7 @@ export function Analyzer({ siteKey }: { siteKey?: string }) {
         </form>
         {siteKey && <TurnstileGate ref={gate} siteKey={siteKey} />}
         <p className="mt-2 text-center text-[11px] text-muted-foreground">
-          Free demo with a shared spending limit.{" "}
+          Free demo with a shared spending limit. Submitted text is stored for caching.{" "}
           <a className="underline underline-offset-4 hover:text-foreground" href="/method/">
             How it works
           </a>
@@ -330,6 +330,7 @@ function Results({ result, onReset }: { result: MatchResult; onReset: () => void
           </h2>
           <p className="text-sm text-muted-foreground">
             Levels {min}–{max} · {(result.meta.elapsedMs / 1000).toFixed(1)}s
+            {result.meta.cached && " · from cache"}
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={onReset}>

@@ -73,6 +73,12 @@ The script also runs directly as `./scripts/seed-vectorize.ts` with Bun installe
 The index name must match `index_name` in `wrangler.jsonc`. Re-seeding is
 idempotent: vector ids are `CODE-LEVEL`, so an upsert replaces in place.
 
+The result cache needs a second, empty index:
+
+```bash
+bunx wrangler vectorize create sfia-match-cache --dimensions 1024 --metric cosine
+```
+
 ### 2. Retrieval behaviour
 
 Retrieval settings live in `src/lib/retrieval-config.ts`. Semantic settings
@@ -143,7 +149,8 @@ route if you deploy under a different host.
 
 - Shared $2.50 rolling 30-day model-spending limit configured in AI Gateway
 - Identical model requests can be served from the Gateway cache
-- No application result cache or per-IP daily counter
+- Repeated and equivalent descriptions are served from the result cache
+- No per-IP daily counter
 - Nemotron is roughly $0.009 per match; reranking adds 20 llama-3.3-70b calls
   per semantic search, and keyword search costs nothing beyond worker CPU
 
@@ -151,6 +158,24 @@ Adjust spending limits and caching in the AI Gateway dashboard. Spend limits
 are eventually consistent, so concurrent requests can briefly exceed the cap.
 They cover routed model inference, not Vectorize or Worker charges. See
 [spend limits](https://developers.cloudflare.com/ai-gateway/features/spend-limits/).
+
+## Result cache
+
+`worker/result-cache.ts` stores finished matches in the `sfia-match-cache`
+Vectorize index. A lookup runs in two steps:
+
+1. An exact repeat, ignoring case and spacing, is returned with no model call.
+2. Otherwise up to 3 entries with cosine similarity of at least 0.9 are checked
+   by the reranker model. An entry is reused only if the model answers that
+   both texts call for the same skills at the same levels.
+
+The second step is needed because similarity does not separate levels. Changing
+"lead" to "assist" in a sample scored 0.997, above a one-letter typo at 0.995.
+
+- Changing the model, system prompt or retrieval settings starts a new cache.
+- Entries older than 30 days are ignored, not deleted.
+- The submitted text is stored in lower case with its matches.
+- Descriptions over 8,000 bytes are not cached.
 
 ## Differences from the paper
 

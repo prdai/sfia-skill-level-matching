@@ -18,6 +18,10 @@
     {
       "binding": "VECTORIZE",
       "index_name": "sfia-skill-level-records"
+    },
+    {
+      "binding": "MATCH_CACHE",
+      "index_name": "sfia-match-cache"
     }
   ],
   "migrations": [
