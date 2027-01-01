@@ -1,3 +1,5 @@
+import * as React from "react";
+
 import { Button } from "@/components/ui/button";
 
 export const SAMPLES = [
@@ -19,7 +21,12 @@ export const SAMPLES = [
   },
 ];
 
+const noopSubscribe = () => () => {};
+
 export function Suggestions({ onSelect }: { onSelect: (text: string) => void }) {
+  // Server-rendered buttons drop clicks until hydration attaches their handlers.
+  const hydrated = React.useSyncExternalStore(noopSubscribe, () => true, () => false);
+
   return (
     <div className="flex flex-wrap justify-center gap-2">
       {SAMPLES.map((sample) => (
@@ -27,6 +34,7 @@ export function Suggestions({ onSelect }: { onSelect: (text: string) => void }) 
           key={sample.label}
           variant="outline"
           size="sm"
+          disabled={!hydrated}
           onClick={() => onSelect(sample.text)}
         >
           {sample.label}
