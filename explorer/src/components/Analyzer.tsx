@@ -6,7 +6,7 @@ import {
   isToolUIPart,
   type UIMessage,
 } from "ai";
-import { ArrowUpIcon, Check, Loader2, RotateCcw, SquareIcon } from "lucide-react";
+import { ArrowUpIcon, Check, Loader2, PencilIcon, RotateCcw, SquareIcon } from "lucide-react";
 import * as React from "react";
 
 import { MatchCard } from "@/components/MatchCard";
@@ -28,6 +28,7 @@ import {
   InputGroupTextarea,
 } from "@/components/ui/input-group";
 import type { MatchResult } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 const ARXIV = "https://arxiv.org/abs/2609.35806";
 const GITHUB = "https://github.com/prdai/sfia-skill-level-matching";
@@ -56,15 +57,16 @@ export function Analyzer({ siteKey }: { siteKey?: string }) {
   const turnstile = React.useRef<TurnstileInstance>(undefined);
   const scriptBlocked = React.useRef(false);
 
-  const busy = verifying || status === "submitted" || status === "streaming";
+  const matching = status === "submitted" || status === "streaming";
+  const busy = verifying || matching;
   const result = React.useMemo(() => findResult(messages), [messages]);
   const started = submittedText !== "";
+  const needsCheck = !matching && !result;
   const failure = verifyError ?? (error ? errorMessage(error) : null);
 
   async function submit(text: string) {
     const trimmed = text.trim();
     if (!trimmed || busy) return;
-    setInput(trimmed);
     setSubmittedText(trimmed);
     setMessages([]);
     setVerifyError(null);
@@ -75,7 +77,6 @@ export function Analyzer({ siteKey }: { siteKey?: string }) {
       try {
         if (scriptBlocked.current) throw new Error("Turnstile script blocked");
         turnstileToken = await turnstile.current?.getResponsePromise();
-        turnstile.current?.reset();
       } catch {
         setVerifyError(CHECK_FAILED);
         return;
@@ -84,15 +85,14 @@ export function Analyzer({ siteKey }: { siteKey?: string }) {
       }
     }
 
-    setInput("");
     void sendMessage({ text: trimmed }, { body: { text: trimmed, turnstileToken } });
   }
 
-  function reset() {
+  function startOver(text = "") {
     void stop();
     setMessages([]);
     setSubmittedText("");
-    setInput("");
+    setInput(text);
     setVerifyError(null);
   }
 
@@ -111,24 +111,36 @@ export function Analyzer({ siteKey }: { siteKey?: string }) {
               <AlertTitle>Request failed</AlertTitle>
               <AlertDescription>
                 <p>{failure}</p>
-                <Button variant="outline" size="sm" onClick={() => void submit(submittedText)}>
-                  <RotateCcw />
-                  Try again
-                </Button>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" onClick={() => void submit(submittedText)}>
+                    <RotateCcw />
+                    Try again
+                  </Button>
+                  <EditText onClick={() => startOver(submittedText)} />
+                </div>
               </AlertDescription>
             </Alert>
           )}
 
-          {busy && !result && <Working messages={messages} verifying={verifying} />}
+          {busy && !result && (
+            <Working
+              messages={messages}
+              verifying={verifying}
+              onStop={() => startOver(submittedText)}
+            />
+          )}
 
-          {result && <Results result={result} onReset={reset} />}
+          {result && <Results result={result} onReset={() => startOver()} />}
 
           {!busy && !result && !failure && (
             <Alert>
               <AlertTitle>No matches returned</AlertTitle>
               <AlertDescription>
-                The agent finished without a match list. Try a longer description with
-                concrete responsibilities.
+                <p>
+                  The agent finished without a match list. Try a longer description with
+                  concrete responsibilities.
+                </p>
+                <EditText onClick={() => startOver(submittedText)} />
               </AlertDescription>
             </Alert>
           )}
@@ -159,53 +171,45 @@ export function Analyzer({ siteKey }: { siteKey?: string }) {
         </div>
       )}
 
-      <div className="sticky bottom-0 z-10 -mx-5 mt-auto bg-gradient-to-t from-background via-background to-background/0 px-5 pb-5 pt-6">
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit(input);
-          }}
-        >
-          <InputGroup className="min-h-24 rounded-2xl border bg-background shadow-xs">
-            <InputGroupTextarea
-              placeholder="Paste a job description or role profile…"
-              className="min-h-20 p-3.5 text-sm"
-              value={input}
-              maxLength={MAX_CHARS}
-              onChange={(event) => setInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (
-                  event.key === "Enter" &&
-                  !event.shiftKey &&
-                  !event.nativeEvent.isComposing
-                ) {
-                  event.preventDefault();
-                  void submit(input);
-                }
-              }}
-            />
-            <InputGroupAddon align="block-end">
-              <InputGroupText className="px-1 text-xs">
-                {input.length > MAX_CHARS - 500
-                  ? `${input.length} / ${MAX_CHARS}`
-                  : "Semantic + keyword retrieval"}
-              </InputGroupText>
-              {busy ? (
+      <div
+        className={cn(
+          "-mx-5 mt-auto px-5 pb-5 pt-6",
+          needsCheck &&
+            "sticky bottom-0 z-10 bg-gradient-to-t from-background via-background to-background/0",
+        )}
+      >
+        {!started && (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submit(input);
+            }}
+          >
+            <InputGroup className="min-h-24 rounded-2xl border bg-background shadow-xs">
+              <InputGroupTextarea
+                placeholder="Paste a job description or role profile…"
+                className="min-h-20 p-3.5 text-sm"
+                value={input}
+                maxLength={MAX_CHARS}
+                onChange={(event) => setInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (
+                    event.key === "Enter" &&
+                    !event.shiftKey &&
+                    !event.nativeEvent.isComposing
+                  ) {
+                    event.preventDefault();
+                    void submit(input);
+                  }
+                }}
+              />
+              <InputGroupAddon align="block-end">
+                <InputGroupText className="px-1 text-xs">
+                  {input.length > MAX_CHARS - 500
+                    ? `${input.length} / ${MAX_CHARS}`
+                    : "Semantic + keyword retrieval"}
+                </InputGroupText>
                 <InputGroupButton
-                  key="stop"
-                  type="button"
-                  size="icon-sm"
-                  variant="outline"
-                  aria-label="Stop"
-                  className="ml-auto"
-                  disabled={verifying}
-                  onClick={() => void stop()}
-                >
-                  <SquareIcon />
-                </InputGroupButton>
-              ) : (
-                <InputGroupButton
-                  key="submit"
                   type="submit"
                   size="icon-sm"
                   variant="default"
@@ -215,11 +219,11 @@ export function Analyzer({ siteKey }: { siteKey?: string }) {
                 >
                   <ArrowUpIcon />
                 </InputGroupButton>
-              )}
-            </InputGroupAddon>
-          </InputGroup>
-        </form>
-        {siteKey && (
+              </InputGroupAddon>
+            </InputGroup>
+          </form>
+        )}
+        {siteKey && needsCheck && (
           <Turnstile
             ref={turnstile}
             className="mx-auto mt-3"
@@ -243,7 +247,24 @@ export function Analyzer({ siteKey }: { siteKey?: string }) {
   );
 }
 
-function Working({ messages, verifying }: { messages: UIMessage[]; verifying: boolean }) {
+function EditText({ onClick }: { onClick: () => void }) {
+  return (
+    <Button variant="outline" size="sm" onClick={onClick}>
+      <PencilIcon />
+      Edit text
+    </Button>
+  );
+}
+
+function Working({
+  messages,
+  verifying,
+  onStop,
+}: {
+  messages: UIMessage[];
+  verifying: boolean;
+  onStop: () => void;
+}) {
   const searches = messages
     .flatMap((message) => message.parts)
     .filter(isToolUIPart)
@@ -278,6 +299,16 @@ function Working({ messages, verifying }: { messages: UIMessage[]; verifying: bo
           <StatusRow label="Matching skills and responsibility levels…" running />
         )}
       </div>
+      <Button
+        variant="outline"
+        size="sm"
+        className="self-end"
+        disabled={verifying}
+        onClick={onStop}
+      >
+        <SquareIcon />
+        Stop
+      </Button>
       <div className="grid gap-3 sm:grid-cols-2">
         {[0, 1, 2, 3].map((index) => (
           <div
