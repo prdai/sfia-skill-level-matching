@@ -1,4 +1,5 @@
 import { useChat } from "@ai-sdk/react";
+import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
 import {
   DefaultChatTransport,
   getToolName,
@@ -10,11 +11,6 @@ import * as React from "react";
 
 import { MatchCard } from "@/components/MatchCard";
 import { Suggestions } from "@/components/Suggestions";
-import {
-  TurnstileGate,
-  type TurnstileGateHandle,
-  VerificationCancelled,
-} from "@/components/TurnstileGate";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,6 +32,8 @@ import type { MatchResult } from "@/lib/types";
 const ARXIV = "https://arxiv.org/abs/2609.35806";
 const GITHUB = "https://github.com/prdai/sfia-skill-level-matching";
 const MAX_CHARS = 6000;
+const CHECK_FAILED =
+  "The browser check did not finish. Complete it below if it is showing, or allow challenges.cloudflare.com in your ad blocker and reload.";
 
 export function Analyzer({ siteKey }: { siteKey?: string }) {
   const transport = React.useMemo(
@@ -55,7 +53,8 @@ export function Analyzer({ siteKey }: { siteKey?: string }) {
   const [submittedText, setSubmittedText] = React.useState("");
   const [verifying, setVerifying] = React.useState(false);
   const [verifyError, setVerifyError] = React.useState<string | null>(null);
-  const gate = React.useRef<TurnstileGateHandle>(null);
+  const turnstile = React.useRef<TurnstileInstance>(undefined);
+  const scriptBlocked = React.useRef(false);
 
   const busy = verifying || status === "submitted" || status === "streaming";
   const result = React.useMemo(() => findResult(messages), [messages]);
@@ -74,10 +73,11 @@ export function Analyzer({ siteKey }: { siteKey?: string }) {
     if (siteKey) {
       setVerifying(true);
       try {
-        turnstileToken = await gate.current?.verify();
-      } catch (cause) {
-        if (cause instanceof VerificationCancelled) return;
-        setVerifyError(errorMessage(cause));
+        if (scriptBlocked.current) throw new Error("Turnstile script blocked");
+        turnstileToken = await turnstile.current?.getResponsePromise();
+        turnstile.current?.reset();
+      } catch {
+        setVerifyError(CHECK_FAILED);
         return;
       } finally {
         setVerifying(false);
@@ -86,15 +86,6 @@ export function Analyzer({ siteKey }: { siteKey?: string }) {
 
     setInput("");
     void sendMessage({ text: trimmed }, { body: { text: trimmed, turnstileToken } });
-  }
-
-  function halt() {
-    if (!verifying) {
-      void stop();
-      return;
-    }
-    gate.current?.cancel();
-    setSubmittedText("");
   }
 
   function reset() {
@@ -207,7 +198,8 @@ export function Analyzer({ siteKey }: { siteKey?: string }) {
                   variant="outline"
                   aria-label="Stop"
                   className="ml-auto"
-                  onClick={halt}
+                  disabled={verifying}
+                  onClick={() => void stop()}
                 >
                   <SquareIcon />
                 </InputGroupButton>
@@ -227,7 +219,19 @@ export function Analyzer({ siteKey }: { siteKey?: string }) {
             </InputGroupAddon>
           </InputGroup>
         </form>
-        {siteKey && <TurnstileGate ref={gate} siteKey={siteKey} />}
+        {siteKey && (
+          <Turnstile
+            ref={turnstile}
+            className="mx-auto mt-3"
+            siteKey={siteKey}
+            options={{ size: "flexible", appearance: "interaction-only" }}
+            scriptOptions={{
+              onError: () => {
+                scriptBlocked.current = true;
+              },
+            }}
+          />
+        )}
         <p className="mt-2 text-center text-[11px] text-muted-foreground">
           Free demo with a shared spending limit.{" "}
           <a className="underline underline-offset-4 hover:text-foreground" href="/method/">
