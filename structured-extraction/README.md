@@ -8,7 +8,7 @@ resolve through `data/sfia-9-summary-chart.json`.
 
 The extracted corpus, raw crawl, summary chart, and extraction metrics are
 published together at
-<https://huggingface.co/datasets/Programmer-RD-AI/sfia-structured-skill-extraction>.
+<https://huggingface.co/datasets/Programmer-RD-AI/sfia-skill-level-matching>.
 
 Each SFIA skill page has `### <Skill>: Level N` sections for the levels
 that skill is defined at. Not every skill spans levels 1-7 (most don't:

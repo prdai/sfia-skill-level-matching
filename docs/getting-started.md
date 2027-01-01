@@ -11,7 +11,7 @@ There are two paths:
 
 | Path | Contents |
 |---|---|
-| [`data/`](../data) | Crawled SFIA pages, the SFIA 9 summary chart and the skill-level corpus. Mirrored on [Hugging Face](https://huggingface.co/datasets/Programmer-RD-AI/sfia-structured-skill-extraction). |
+| [`data/`](../data) | Crawled SFIA pages, the SFIA 9 summary chart and the skill-level corpus. Mirrored on [Hugging Face](https://huggingface.co/datasets/Programmer-RD-AI/sfia-skill-level-matching). |
 | [`crawler/`](../crawler/README.md) | Cloudflare Worker that crawls sfia-online.org and stores the raw dataset in R2 |
 | [`structured-extraction/`](../structured-extraction/README.md) | Extracts and verifies the skill-level corpus from the raw crawl |
 | [`keyword-matcher/`](../keyword-matcher/README.md) | BM25 lexical baseline |

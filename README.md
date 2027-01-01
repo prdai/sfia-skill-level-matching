@@ -6,7 +6,7 @@ Research code, data and evaluation for mapping free text, such as a job or cours
 
 [![Paper](docs/assets/buttons/paper.svg)](https://arxiv.org/abs/2609.35806)
 [![Live demo](docs/assets/buttons/live-demo.svg)](https://sfia.prdai.dev)
-[![Dataset](docs/assets/buttons/dataset.svg)](https://huggingface.co/datasets/Programmer-RD-AI/sfia-structured-skill-extraction)
+[![Dataset](docs/assets/buttons/dataset.svg)](https://huggingface.co/datasets/Programmer-RD-AI/sfia-skill-level-matching)
 
 ![System architecture. Corpus pipeline: a crawler stores SFIA 9 pages, LLM agents extract records, and a range guard and verifier check them into a corpus of 669 records. Matching strategies: five matchers take a role summary and query a BM25 index, a Qdrant vector store, both or neither. Evaluation: a harness scores the predicted skill and level pairs against 30 expert-mapped ICT roles.](docs/assets/overview.png)
 

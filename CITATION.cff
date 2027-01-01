@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use this software or its released corpus, please cite the paper below."
-title: sfia-structured-skill-extraction
+title: sfia-skill-level-matching
 type: software
 authors:
   - family-names: Disansa
@@ -12,7 +12,7 @@ authors:
   - family-names: Gunawardena
     given-names: Lasith
     orcid: "https://orcid.org/0000-0002-2495-4103"
-repository-code: "https://github.com/prdai/sfia-structured-skill-extraction"
+repository-code: "https://github.com/prdai/sfia-skill-level-matching"
 url: "https://sfia.prdai.dev"
 license: Apache-2.0
 keywords:
